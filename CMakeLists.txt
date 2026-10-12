@@ -7,3 +7,13 @@ configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.
 
 add_executable(dispatch src/main.cpp)
 target_include_directories(dispatch PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+
+# На Windows проверки курса (bash) ищут файл без суффикса .exe.
+if(WIN32)
+  add_custom_command(
+    TARGET dispatch
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:dispatch>
+            $<TARGET_FILE_DIR:dispatch>/dispatch
+    COMMENT "copy dispatch.exe -> dispatch for course checks")
+endif()

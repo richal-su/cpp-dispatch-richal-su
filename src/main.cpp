@@ -11,6 +11,11 @@
 #include <utility>
 #include <vector>
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 namespace {
 
 constexpr std::string_view kHeader =
@@ -399,6 +404,12 @@ int cmd_show(int argc, char* argv[]) {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+  // Иначе MinGW переводит \n в \r\n, и проверки курса (diff по LF) падают.
+  _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
+#endif
+
   if (argc < 2) {
     print_help(std::cout);
     return 0;
