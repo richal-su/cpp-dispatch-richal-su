@@ -1,0 +1,325 @@
+#include "dispatch/store.hpp"
+#include "dispatch/text.hpp"
+#include "version.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#endif
+
+namespace {
+
+constexpr std::array<std::string_view, 6> kKinds = {
+    "сантехника", "электрика", "лифт", "отопление", "уборка", "прочее",
+};
+
+constexpr std::array<std::string_view, 5> kStates = {
+    "новая", "назначена", "выполнена", "закрыта", "отменена",
+};
+
+constexpr std::array<std::size_t, 6> kReportWidths = {7, 11, 11, 9, 10, 7};
+
+void print_help(std::ostream& out) {
+  out << "Использование: dispatch <команда> [параметры]\n"
+      << "  --version                 показать версию программы\n"
+      << "  --help                    показать эту справку\n"
+      << "  count <файл.csv>          сводка заявок по видам работ\n"
+      << "  show <файл.csv> <номер>   показать заявку по номеру\n"
+      << "  report <файл.csv>         таблица «вид работ × состояние»\n"
+      << "  find <файл.csv> <слова…>  поиск по адресу, телефону, описанию\n";
+}
+
+void print_count_usage(std::ostream& out) {
+  out << "Использование: dispatch count <файл.csv>\n";
+}
+
+void print_show_usage(std::ostream& out) {
+  out << "Использование: dispatch show <файл.csv> <номер>\n";
+}
+
+void print_report_usage(std::ostream& out) {
+  out << "Использование: dispatch report <файл.csv>\n";
+}
+
+void print_find_usage(std::ostream& out) {
+  out << "Использование: dispatch find <файл.csv> <слова…>\n";
+}
+
+bool is_blank(std::string_view s) {
+  for (unsigned char ch : s) {
+    if (!std::isspace(ch)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool is_positive_int(std::string_view s, int& out) {
+  if (s.empty()) {
+    return false;
+  }
+  int value = 0;
+  for (unsigned char ch : s) {
+    if (ch < '0' || ch > '9') {
+      return false;
+    }
+    value = value * 10 + (ch - '0');
+  }
+  if (value <= 0) {
+    return false;
+  }
+  out = value;
+  return true;
+}
+
+bool contains_ci(std::string_view haystack, std::string_view needle) {
+  return dispatch::utf8_lower(haystack).find(dispatch::utf8_lower(needle)) != std::string::npos;
+}
+
+bool load_file(const std::string& path, std::vector<dispatch::Request>& out) {
+  try {
+    out = dispatch::load_requests(path, std::cerr);
+    return true;
+  } catch (const dispatch::FileError& e) {
+    std::cerr << e.what() << '\n';
+    return false;
+  }
+}
+
+void print_labeled(std::ostream& out, std::string_view label, std::string_view value) {
+  out << label;
+  const std::size_t width = dispatch::utf8_length(label);
+  for (std::size_t i = width; i < 12; ++i) {
+    out << ' ';
+  }
+  out << value << '\n';
+}
+
+void print_request(std::ostream& out, const dispatch::Request& r) {
+  out << "Заявка №" << r.id << '\n';
+  print_labeled(out, "Создана:", r.created);
+  print_labeled(out, "Адрес:",
+                r.house + ", подъезд " + std::to_string(r.entrance) + ", кв. " +
+                    std::to_string(r.flat));
+  print_labeled(out, "Телефон:", r.phone);
+  print_labeled(out, "Вид работ:", r.kind);
+  print_labeled(out, "Срочность:", r.priority);
+  print_labeled(out, "Состояние:", r.state);
+  print_labeled(out, "Мастер:", is_blank(r.master) ? "—" : r.master);
+  print_labeled(out, "Выполнена:", is_blank(r.done) ? "—" : r.done);
+  print_labeled(out, "Описание:", r.text);
+}
+
+int index_of(std::string_view value, const auto& list) {
+  for (std::size_t i = 0; i < list.size(); ++i) {
+    if (list[i] == value) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+void print_report_row(std::ostream& out, std::string_view name, const std::array<int, 5>& cells,
+                       int total) {
+  out << dispatch::pad_right(name, 12);
+  for (std::size_t i = 0; i < cells.size(); ++i) {
+    out << dispatch::pad_left(std::to_string(cells[i]), kReportWidths[i]);
+  }
+  out << dispatch::pad_left(std::to_string(total), kReportWidths[5]) << '\n';
+}
+
+int cmd_count(int argc, char* argv[]) {
+  if (argc < 3) {
+    print_count_usage(std::cerr);
+    return 2;
+  }
+  std::vector<dispatch::Request> requests;
+  if (!load_file(argv[2], requests)) {
+    return 1;
+  }
+  std::array<int, 6> counts{};
+  for (const dispatch::Request& req : requests) {
+    const int idx = index_of(req.kind, kKinds);
+    if (idx >= 0) {
+      ++counts[static_cast<std::size_t>(idx)];
+    }
+  }
+  for (std::size_t i = 0; i < kKinds.size(); ++i) {
+    std::cout << kKinds[i] << ": " << counts[i] << '\n';
+  }
+  std::cout << "всего: " << requests.size() << '\n';
+  return 0;
+}
+
+int cmd_show(int argc, char* argv[]) {
+  if (argc < 4) {
+    print_show_usage(std::cerr);
+    return 2;
+  }
+  int id = 0;
+  if (!is_positive_int(argv[3], id)) {
+    print_show_usage(std::cerr);
+    return 2;
+  }
+  std::vector<dispatch::Request> requests;
+  if (!load_file(argv[2], requests)) {
+    return 1;
+  }
+  const dispatch::Request* found = dispatch::find_request(requests, id);
+  if (found == nullptr) {
+    std::cerr << "заявка " << id << " не найдена\n";
+    return 1;
+  }
+  print_request(std::cout, *found);
+  return 0;
+}
+
+int cmd_report(int argc, char* argv[]) {
+  if (argc < 3) {
+    print_report_usage(std::cerr);
+    return 2;
+  }
+  std::vector<dispatch::Request> requests;
+  if (!load_file(argv[2], requests)) {
+    return 1;
+  }
+  std::array<std::array<int, 5>, 6> table{};
+  std::array<int, 5> col_totals{};
+  for (const dispatch::Request& req : requests) {
+    const int kind = index_of(req.kind, kKinds);
+    const int state = index_of(req.state, kStates);
+    if (kind < 0 || state < 0) {
+      continue;
+    }
+    ++table[static_cast<std::size_t>(kind)][static_cast<std::size_t>(state)];
+    ++col_totals[static_cast<std::size_t>(state)];
+  }
+  std::cout << dispatch::pad_right("Вид работ", 12);
+  for (std::size_t i = 0; i < kStates.size(); ++i) {
+    std::cout << dispatch::pad_left(kStates[i], kReportWidths[i]);
+  }
+  std::cout << dispatch::pad_left("всего", kReportWidths[5]) << '\n';
+  int grand = 0;
+  for (std::size_t k = 0; k < kKinds.size(); ++k) {
+    int row = 0;
+    for (int cell : table[k]) {
+      row += cell;
+    }
+    grand += row;
+    print_report_row(std::cout, kKinds[k], table[k], row);
+  }
+  print_report_row(std::cout, "всего", col_totals, grand);
+  return 0;
+}
+
+int cmd_find(int argc, char* argv[]) {
+  if (argc < 4) {
+    print_find_usage(std::cerr);
+    return 2;
+  }
+  std::string needle = argv[3];
+  for (int i = 4; i < argc; ++i) {
+    needle.push_back(' ');
+    needle += argv[i];
+  }
+  std::vector<dispatch::Request> requests;
+  if (!load_file(argv[2], requests)) {
+    return 1;
+  }
+  std::vector<const dispatch::Request*> found;
+  for (const dispatch::Request& req : requests) {
+    if (contains_ci(req.house, needle) || contains_ci(req.phone, needle) ||
+        contains_ci(req.text, needle)) {
+      found.push_back(&req);
+    }
+  }
+  std::sort(found.begin(), found.end(),
+            [](const dispatch::Request* a, const dispatch::Request* b) { return a->id < b->id; });
+  for (const dispatch::Request* req : found) {
+    std::cout << "№" << req->id << " | " << req->created << " | " << req->house << ", кв. "
+              << req->flat << " | " << req->kind << " | " << req->state << '\n';
+  }
+  std::cout << "найдено: " << found.size() << '\n';
+  return 0;
+}
+
+}  // namespace
+
+#ifdef _WIN32
+std::vector<std::string> windows_utf8_args() {
+  int wargc = 0;
+  wchar_t** wargv = CommandLineToArgvW(GetCommandLineW(), &wargc);
+  std::vector<std::string> args;
+  if (wargv == nullptr) {
+    return args;
+  }
+  args.reserve(static_cast<std::size_t>(wargc));
+  for (int i = 0; i < wargc; ++i) {
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, nullptr, 0, nullptr, nullptr);
+    std::string utf8(bytes > 0 ? static_cast<std::size_t>(bytes - 1) : 0, '\0');
+    if (bytes > 1) {
+      WideCharToMultiByte(CP_UTF8, 0, wargv[i], -1, utf8.data(), bytes, nullptr, nullptr);
+    }
+    args.push_back(std::move(utf8));
+  }
+  LocalFree(wargv);
+  return args;
+}
+#endif
+
+int main(int argc, char* argv[]) {
+#ifdef _WIN32
+  _setmode(_fileno(stdout), _O_BINARY);
+  _setmode(_fileno(stderr), _O_BINARY);
+  std::vector<std::string> arg_storage = windows_utf8_args();
+  std::vector<char*> arg_ptrs;
+  if (!arg_storage.empty()) {
+    arg_ptrs.reserve(arg_storage.size());
+    for (std::string& arg : arg_storage) {
+      arg_ptrs.push_back(arg.data());
+    }
+    argc = static_cast<int>(arg_ptrs.size());
+    argv = arg_ptrs.data();
+  }
+#endif
+
+  if (argc < 2) {
+    print_help(std::cout);
+    return 0;
+  }
+
+  const std::string_view arg = argv[1];
+  if (arg == "--version") {
+    std::cout << "dispatch " << dispatch::kVersion << '\n';
+    return 0;
+  }
+  if (arg == "--help") {
+    print_help(std::cout);
+    return 0;
+  }
+  if (arg == "count") {
+    return cmd_count(argc, argv);
+  }
+  if (arg == "show") {
+    return cmd_show(argc, argv);
+  }
+  if (arg == "report") {
+    return cmd_report(argc, argv);
+  }
+  if (arg == "find") {
+    return cmd_find(argc, argv);
+  }
+
+  std::cerr << "неизвестный параметр: " << arg << '\n'
+            << "введите dispatch --help для справки\n";
+  return 2;
+}

@@ -1,4 +1,4 @@
-#include "text.hpp"
+#include "dispatch/text.hpp"
 
 #include <cstdint>
 
@@ -115,10 +115,6 @@ std::string utf8_lower(std::string_view s) {
     append_utf8(out, to_lower(cp));
   }
   return out;
-}
-
-bool utf8_contains_ci(std::string_view haystack, std::string_view needle) {
-  return utf8_lower(haystack).find(utf8_lower(needle)) != std::string::npos;
 }
 
 }  // namespace dispatch
