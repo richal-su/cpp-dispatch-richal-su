@@ -1,6 +1,8 @@
 #include "dispatch/store.hpp"
+#include "csv.hpp"
 
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -10,9 +12,6 @@
 
 namespace dispatch {
 namespace {
-
-constexpr std::string_view kHeader =
-    "номер;создана;дом;подъезд;квартира;телефон;вид;срочность;состояние;мастер;выполнена;описание";
 
 bool is_blank(std::string_view s) {
   for (unsigned char ch : s) {
@@ -45,7 +44,7 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadS
   }
   strip_cr(line);
   strip_utf8_bom(line);
-  if (line != kHeader) {
+  if (line != detail::kRequestHeader) {
     throw FileError("не файл заявок: первая строка — не заголовок");
   }
 
@@ -82,7 +81,7 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadS
 }
 
 std::vector<Request> load_requests(const std::string& path, std::ostream& errors, ReadStats* stats) {
-  std::ifstream in(path);
+  std::ifstream in(std::filesystem::path(std::u8string(path.begin(), path.end())));
   if (!in) {
     throw FileError("не открыть файл: " + path);
   }

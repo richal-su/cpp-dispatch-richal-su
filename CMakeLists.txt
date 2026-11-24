@@ -5,7 +5,11 @@ include(cmake/flags.cmake)
 
 configure_file(src/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/version.hpp @ONLY)
 
-add_library(dispatch_core STATIC src/core/request.cpp src/core/store.cpp src/core/text.cpp)
+add_library(dispatch_core STATIC
+  src/core/request.cpp
+  src/core/store.cpp
+  src/core/text.cpp
+  src/core/registry.cpp)
 target_include_directories(dispatch_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_executable(dispatch src/cli/main.cpp)

@@ -1,3 +1,4 @@
+#include "dispatch/registry.hpp"
 #include "dispatch/store.hpp"
 #include "dispatch/text.hpp"
 #include "version.hpp"
@@ -5,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,7 +39,11 @@ void print_help(std::ostream& out) {
       << "  show <файл.csv> <номер>   показать заявку по номеру\n"
       << "  report <файл.csv>         таблица «вид работ × состояние»\n"
       << "  find <файл.csv> <слова…>  поиск по адресу, телефону, описанию\n"
-      << "  check <файл.csv>          проверка файла заявок\n";
+      << "  check <файл.csv>          проверка файла заявок\n"
+      << "  assign <файл.csv> <номер> <мастер>  назначить мастера\n"
+      << "  done <файл.csv> <номер> <ГГГГ-ММ-ДД ЧЧ:ММ>  отметить выполнение\n"
+      << "  close <файл.csv> <номер>  закрыть выполненную заявку\n"
+      << "  cancel <файл.csv> <номер> отменить новую или назначенную заявку\n";
 }
 
 void print_count_usage(std::ostream& out) {
@@ -69,13 +76,8 @@ bool is_positive_int(std::string_view s, int& out) {
     return false;
   }
   int value = 0;
-  for (unsigned char ch : s) {
-    if (ch < '0' || ch > '9') {
-      return false;
-    }
-    value = value * 10 + (ch - '0');
-  }
-  if (value <= 0) {
+  const auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), value);
+  if (error != std::errc{} || end != s.data() + s.size() || value <= 0) {
     return false;
   }
   out = value;
@@ -136,6 +138,62 @@ void print_report_row(std::ostream& out, std::string_view name, const std::array
     out << dispatch::pad_left(std::to_string(cells[i]), kReportWidths[i]);
   }
   out << dispatch::pad_left(std::to_string(total), kReportWidths[5]) << '\n';
+}
+
+int cmd_update(int argc, char* argv[]) {
+  const std::string_view command = argv[1];
+  int required_args = 4;
+  if (command == "assign" || command == "done") {
+    required_args = 5;
+  }
+  int id = 0;
+  if (argc < required_args || (command != "done" && argc != required_args) ||
+      !is_positive_int(argv[3], id)) {
+    std::cerr << "Использование: dispatch " << command << " <файл.csv> <номер>";
+    if (command == "assign") {
+      std::cerr << " <мастер>";
+    } else if (command == "done") {
+      std::cerr << " <ГГГГ-ММ-ДД ЧЧ:ММ>";
+    }
+    std::cerr << '\n';
+    return 2;
+  }
+
+  try {
+    std::ostringstream errors;
+    auto registry = dispatch::Registry::load(argv[2], errors);
+    if (!errors.str().empty()) {
+      std::cerr << errors.str()
+                << "в файле есть ошибки — сначала исправьте их (dispatch check)\n";
+      return 1;
+    }
+
+    std::string result;
+    if (command == "assign") {
+      registry.assign(id, argv[4]);
+      result = "назначена, мастер " + registry.find(id)->master;
+    } else if (command == "done") {
+      std::string when = argv[4];
+      for (int i = 5; i < argc; ++i) {
+        when += ' ';
+        when += argv[i];
+      }
+      registry.complete(id, when);
+      result = "выполнена " + registry.find(id)->done;
+    } else if (command == "close") {
+      registry.close(id);
+      result = "закрыта";
+    } else {
+      registry.cancel(id);
+      result = "отменена";
+    }
+    registry.save(argv[2]);
+    std::cout << "заявка " << id << ": " << result << '\n';
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
 }
 
 int cmd_check(int argc, char* argv[]) {
@@ -338,6 +396,9 @@ int main(int argc, char* argv[]) {
   }
   if (arg == "check") {
     return cmd_check(argc, argv);
+  }
+  if (arg == "assign" || arg == "done" || arg == "close" || arg == "cancel") {
+    return cmd_update(argc, argv);
   }
 
   std::cerr << "неизвестный параметр: " << arg << '\n'
