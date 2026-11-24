@@ -1,0 +1,4 @@
+#pragma once
+namespace dispatch {
+inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+}
