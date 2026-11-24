@@ -1,9 +1,13 @@
 #define CHECK_MAIN
 #include "check.hpp"
+#include "dispatch/registry.hpp"
 #include "dispatch/request.hpp"
 #include "dispatch/store.hpp"
 #include "dispatch/text.hpp"
 
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 
@@ -96,4 +100,64 @@ TEST("pad_right дополняет русское слово пробелами 
 TEST("utf8_lower опускает регистр и не смешивает е с ё") {
   CHECK_EQ(dispatch::utf8_lower("ЁЛКА"), std::string("ёлка"));
   CHECK(dispatch::utf8_lower("елка") != dispatch::utf8_lower("ёлка"));
+}
+
+TEST("Registry проверяет существование, мастера и переход в установленном порядке") {
+  dispatch::Registry registry({dispatch::parse_request(kGood)});
+  CHECK_THROWS(registry.assign(99, ""), dispatch::NotFound);
+  CHECK_THROWS(registry.complete(7, "вчера"), dispatch::TransitionError);
+  registry.cancel(7);
+  CHECK_THROWS(registry.assign(7, " \t"), std::invalid_argument);
+  CHECK_EQ(registry.find(7)->state, std::string("отменена"));
+  CHECK(registry.find(7)->master.empty());
+}
+
+TEST("Registry complete сохраняет поля при ошибке и допускает время создания") {
+  dispatch::Registry registry({dispatch::parse_request(kGood)});
+  registry.assign(7, "Петров");
+  CHECK_THROWS(registry.complete(7, "вчера"), std::invalid_argument);
+  CHECK_THROWS(registry.complete(7, "2026-08-31 23:59"), std::invalid_argument);
+  CHECK_EQ(registry.find(7)->state, std::string("назначена"));
+  CHECK_EQ(registry.find(7)->master, std::string("Петров"));
+  CHECK(registry.find(7)->done.empty());
+  registry.complete(7, registry.find(7)->created);
+  CHECK_EQ(registry.find(7)->done, registry.find(7)->created);
+  CHECK_EQ(registry.find(7)->state, std::string("выполнена"));
+}
+
+TEST("Registry заменяет файл с русским именем и сохраняет старый при ошибке записи") {
+  const auto suffix = std::chrono::steady_clock::now().time_since_epoch().count();
+  const auto folder = std::filesystem::temp_directory_path() /
+                      ("dispatch-registry-test-" + std::to_string(suffix));
+  std::filesystem::create_directory(folder);
+  const auto file = folder / u8"заявки.csv";
+  const auto utf8_path = file.u8string();
+  const std::string path(utf8_path.begin(), utf8_path.end());
+  dispatch::Registry registry({dispatch::parse_request(kGood)});
+  registry.save(path);
+  registry.assign(7, "Петров");
+  registry.save(path);
+  std::ostringstream errors;
+  const auto saved = dispatch::Registry::load(path, errors);
+  CHECK_EQ(saved.find(7)->master, std::string("Петров"));
+  CHECK(errors.str().empty());
+
+  std::ifstream before(file, std::ios::binary);
+  std::ostringstream original;
+  original << before.rdbuf();
+  before.close();
+  auto temporary = file;
+  temporary += ".tmp";
+  std::filesystem::create_directory(temporary);
+  registry.assign(7, "Иванов");
+  CHECK_THROWS(registry.save(path), dispatch::FileError);
+  std::ifstream after(file, std::ios::binary);
+  std::ostringstream unchanged;
+  unchanged << after.rdbuf();
+  after.close();
+  CHECK_EQ(unchanged.str(), original.str());
+  CHECK(std::filesystem::is_directory(temporary));
+  std::filesystem::remove(temporary);
+  std::filesystem::remove(file);
+  std::filesystem::remove(folder);
 }

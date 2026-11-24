@@ -1,4 +1,5 @@
 #include "dispatch/request.hpp"
+#include "validation.hpp"
 
 #include <array>
 #include <cctype>
@@ -77,6 +78,10 @@ bool parse_two_digits(std::string_view s, std::size_t pos, int& out) {
   return true;
 }
 
+}  // namespace
+
+namespace detail {
+
 bool is_datetime(std::string_view s) {
   if (s.size() != 16) {
     return false;
@@ -99,6 +104,10 @@ bool is_datetime(std::string_view s) {
   }
   return month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour <= 23 && minute <= 59;
 }
+
+}  // namespace detail
+
+namespace {
 
 bool is_phone(std::string_view s) {
   if (s.size() != 12 || s[0] != '+' || s[1] != '7') {
@@ -134,7 +143,7 @@ Request parse_request(const std::string& line) {
   if (!is_positive_int(fields[0], r.id)) {
     throw ParseError("номер: не целое больше нуля «" + fields[0] + "»");
   }
-  if (!is_datetime(fields[1])) {
+  if (!detail::is_datetime(fields[1])) {
     throw ParseError("создана: не дата «" + fields[1] + "»");
   }
   r.created = fields[1];
@@ -179,7 +188,7 @@ Request parse_request(const std::string& line) {
     throw ParseError("нет мастера у заявки в состоянии «" + r.state + "»");
   }
 
-  if (!is_blank(r.done) && !is_datetime(r.done)) {
+  if (!is_blank(r.done) && !detail::is_datetime(r.done)) {
     throw ParseError("выполнена: не дата «" + r.done + "»");
   }
   if ((r.state == "выполнена" || r.state == "закрыта") && is_blank(r.done)) {
