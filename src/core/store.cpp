@@ -38,7 +38,7 @@ void strip_utf8_bom(std::string& s) {
 
 }  // namespace
 
-std::vector<Request> read_requests(std::istream& in, std::ostream& errors) {
+std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadStats* stats) {
   std::string line;
   if (!std::getline(in, line)) {
     throw FileError("не файл заявок: первая строка — не заголовок");
@@ -50,6 +50,7 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors) {
   }
 
   std::vector<Request> out;
+  ReadStats counts;
   std::unordered_map<int, int> first_line;
   int line_no = 1;
   while (std::getline(in, line)) {
@@ -58,6 +59,7 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors) {
     if (is_blank(line)) {
       continue;
     }
+    ++counts.rows;
     try {
       Request req = parse_request(line);
       const auto it = first_line.find(req.id);
@@ -72,15 +74,19 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors) {
       errors << "строка " << line_no << ": " << e.what() << '\n';
     }
   }
+  counts.errors = counts.rows - out.size();
+  if (stats != nullptr) {
+    *stats = counts;
+  }
   return out;
 }
 
-std::vector<Request> load_requests(const std::string& path, std::ostream& errors) {
+std::vector<Request> load_requests(const std::string& path, std::ostream& errors, ReadStats* stats) {
   std::ifstream in(path);
   if (!in) {
     throw FileError("не открыть файл: " + path);
   }
-  return read_requests(in, errors);
+  return read_requests(in, errors, stats);
 }
 
 const Request* find_request(const std::vector<Request>& all, int id) {

@@ -35,7 +35,8 @@ void print_help(std::ostream& out) {
       << "  count <файл.csv>          сводка заявок по видам работ\n"
       << "  show <файл.csv> <номер>   показать заявку по номеру\n"
       << "  report <файл.csv>         таблица «вид работ × состояние»\n"
-      << "  find <файл.csv> <слова…>  поиск по адресу, телефону, описанию\n";
+      << "  find <файл.csv> <слова…>  поиск по адресу, телефону, описанию\n"
+      << "  check <файл.csv>          проверка файла заявок\n";
 }
 
 void print_count_usage(std::ostream& out) {
@@ -135,6 +136,23 @@ void print_report_row(std::ostream& out, std::string_view name, const std::array
     out << dispatch::pad_left(std::to_string(cells[i]), kReportWidths[i]);
   }
   out << dispatch::pad_left(std::to_string(total), kReportWidths[5]) << '\n';
+}
+
+int cmd_check(int argc, char* argv[]) {
+  if (argc != 3) {
+    std::cerr << "Использование: dispatch check <файл.csv>\n";
+    return 2;
+  }
+  try {
+    dispatch::ReadStats stats;
+    const auto requests = dispatch::load_requests(argv[2], std::cout, &stats);
+    std::cout << "строк: " << stats.rows << ", заявок: " << requests.size()
+              << ", ошибок: " << stats.errors << '\n';
+    return stats.errors == 0 ? 0 : 1;
+  } catch (const dispatch::FileError& e) {
+    std::cerr << e.what() << '\n';
+    return 2;
+  }
 }
 
 int cmd_count(int argc, char* argv[]) {
@@ -317,6 +335,9 @@ int main(int argc, char* argv[]) {
   }
   if (arg == "find") {
     return cmd_find(argc, argv);
+  }
+  if (arg == "check") {
+    return cmd_check(argc, argv);
   }
 
   std::cerr << "неизвестный параметр: " << arg << '\n'

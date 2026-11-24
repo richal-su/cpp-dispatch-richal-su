@@ -70,6 +70,23 @@ TEST("find_request возвращает пустой указатель, есл�
   CHECK(hit != nullptr);
 }
 
+TEST("read_requests считает строки без пустых, включая ошибки и повторные номера") {
+  std::istringstream in(kHeader + "\n\n" + kGood + "\n \t\n7;плохо\n" + kGood);
+  std::ostringstream errors;
+  dispatch::ReadStats stats;
+  const auto all = dispatch::read_requests(in, errors, &stats);
+  CHECK_EQ(all.size(), std::size_t{1});
+  CHECK_EQ(stats.rows, std::size_t{3});
+  CHECK_EQ(stats.errors, std::size_t{2});
+  CHECK_EQ(errors.str(), std::string("строка 5: полей 2, нужно 12\n"
+                                    "строка 6: номер 7 уже был в строке 3\n"));
+
+  std::istringstream empty(kHeader + "\n\n");
+  CHECK(dispatch::read_requests(empty, errors, &stats).empty());
+  CHECK_EQ(stats.rows, std::size_t{0});
+  CHECK_EQ(stats.errors, std::size_t{0});
+}
+
 TEST("pad_right дополняет русское слово пробелами по символам") {
   CHECK_EQ(dispatch::utf8_length("отопление"), std::size_t{9});
   CHECK_EQ(dispatch::pad_right("отопление", 12), std::string("отопление   "));
