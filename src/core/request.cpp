@@ -10,14 +10,6 @@
 namespace dispatch {
 namespace {
 
-constexpr std::array<std::string_view, 6> kKinds = {
-    "сантехника", "электрика", "лифт", "отопление", "уборка", "прочее",
-};
-
-constexpr std::array<std::string_view, 3> kPriorities = {
-    "аварийная", "обычная", "плановая",
-};
-
 constexpr std::array<std::string_view, 5> kStates = {
     "новая", "назначена", "выполнена", "закрыта", "отменена",
 };
@@ -165,12 +157,12 @@ Request parse_request(const std::string& line) {
   }
   r.phone = fields[5];
 
-  if (!in_list(fields[6], kKinds)) {
+  if (!in_list(fields[6], detail::kKinds)) {
     throw ParseError("неизвестный вид работ «" + fields[6] + "»");
   }
   r.kind = fields[6];
 
-  if (!in_list(fields[7], kPriorities)) {
+  if (!in_list(fields[7], detail::kPriorities)) {
     throw ParseError("неизвестная срочность «" + fields[7] + "»");
   }
   r.priority = fields[7];
