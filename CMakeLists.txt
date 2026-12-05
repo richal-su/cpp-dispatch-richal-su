@@ -9,7 +9,9 @@ add_library(dispatch_core STATIC
   src/core/request.cpp
   src/core/store.cpp
   src/core/text.cpp
-  src/core/registry.cpp)
+  src/core/registry.cpp
+  src/core/masters.cpp
+  src/core/queue.cpp)
 target_include_directories(dispatch_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_executable(dispatch src/cli/main.cpp)

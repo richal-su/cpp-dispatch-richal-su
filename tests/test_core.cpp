@@ -1,5 +1,7 @@
 #define CHECK_MAIN
 #include "check.hpp"
+#include "dispatch/masters.hpp"
+#include "dispatch/queue.hpp"
 #include "dispatch/registry.hpp"
 #include "dispatch/request.hpp"
 #include "dispatch/store.hpp"
@@ -160,4 +162,50 @@ TEST("Registry заменяет файл с русским именем и со�
   std::filesystem::remove(temporary);
   std::filesystem::remove(file);
   std::filesystem::remove(folder);
+}
+
+TEST("SpecialtyPolicy предпочитает свободного специалиста незагруженному универсалу") {
+  const std::vector<dispatch::Master> masters = {
+      {"Васильев", "универсал"}, {"Сидоров", "лифт"}, {"Яковлев", "отопление"}};
+  dispatch::Request first = dispatch::parse_request(kGood);
+  first.state = "назначена";
+  first.master = "Яковлев";
+  dispatch::Request second = first;
+  second.id = 8;
+  const dispatch::Registry registry({first, second});
+  const auto request = dispatch::parse_request(kGood);
+  const dispatch::SpecialtyPolicy policy;
+  CHECK(policy.choose(request, masters, registry) == &masters[2]);
+
+  const std::vector<dispatch::Master> unrelated = {{"Сидоров", "лифт"}};
+  CHECK(policy.choose(request, unrelated, registry) == nullptr);
+  CHECK(policy.choose(request, {}, registry) == nullptr);
+}
+
+TEST("очередь сравнивает дату до номера и возвращает независимые копии открытых заявок") {
+  dispatch::Request later = dispatch::parse_request(kGood);
+  dispatch::Request earlier = later;
+  earlier.id = 8;
+  earlier.created = "2026-09-01 01:19";
+  dispatch::Request completed = later;
+  completed.id = 9;
+  completed.state = "выполнена";
+  completed.master = "Петров";
+  completed.done = "2026-09-01 02:00";
+  dispatch::Request cancelled = later;
+  cancelled.id = 10;
+  cancelled.state = "отменена";
+  const dispatch::Registry registry({later, earlier, completed, cancelled});
+  auto queue = dispatch::open_queue(registry);
+  CHECK_EQ(queue.size(), std::size_t{2});
+  CHECK(dispatch::compare_urgency(earlier, later) < 0);
+  CHECK(dispatch::compare_urgency(later, earlier) > 0);
+  CHECK(dispatch::compare_urgency(later, later) == 0);
+  if (queue.size() == 2) {
+    CHECK_EQ(queue[0].id, 8);
+    CHECK_EQ(queue[1].id, 7);
+    queue[0].text = "изменённая копия";
+    CHECK_EQ(registry.find(8)->text, earlier.text);
+  }
+  CHECK_EQ(registry.all()[0].id, 7);
 }

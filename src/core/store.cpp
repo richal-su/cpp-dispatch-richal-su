@@ -22,19 +22,6 @@ bool is_blank(std::string_view s) {
   return true;
 }
 
-void strip_cr(std::string& s) {
-  if (!s.empty() && s.back() == '\r') {
-    s.pop_back();
-  }
-}
-
-void strip_utf8_bom(std::string& s) {
-  constexpr std::string_view bom = "\xEF\xBB\xBF";
-  if (s.size() >= bom.size() && s.compare(0, bom.size(), bom) == 0) {
-    s.erase(0, bom.size());
-  }
-}
-
 }  // namespace
 
 std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadStats* stats) {
@@ -42,8 +29,8 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadS
   if (!std::getline(in, line)) {
     throw FileError("не файл заявок: первая строка — не заголовок");
   }
-  strip_cr(line);
-  strip_utf8_bom(line);
+  detail::strip_cr(line);
+  detail::strip_utf8_bom(line);
   if (line != detail::kRequestHeader) {
     throw FileError("не файл заявок: первая строка — не заголовок");
   }
@@ -54,7 +41,7 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadS
   int line_no = 1;
   while (std::getline(in, line)) {
     ++line_no;
-    strip_cr(line);
+    detail::strip_cr(line);
     if (is_blank(line)) {
       continue;
     }

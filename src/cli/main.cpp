@@ -1,3 +1,5 @@
+#include "dispatch/masters.hpp"
+#include "dispatch/queue.hpp"
 #include "dispatch/registry.hpp"
 #include "dispatch/store.hpp"
 #include "dispatch/text.hpp"
@@ -40,6 +42,8 @@ void print_help(std::ostream& out) {
       << "  report <файл.csv>         таблица «вид работ × состояние»\n"
       << "  find <файл.csv> <слова…>  поиск по адресу, телефону, описанию\n"
       << "  check <файл.csv>          проверка файла заявок\n"
+      << "  queue <файл.csv>          очередь открытых заявок\n"
+      << "  suggest <файл.csv> <мастера.csv> <номер> [правило]  подсказать мастера\n"
       << "  assign <файл.csv> <номер> <мастер>  назначить мастера\n"
       << "  done <файл.csv> <номер> <ГГГГ-ММ-ДД ЧЧ:ММ>  отметить выполнение\n"
       << "  close <файл.csv> <номер>  закрыть выполненную заявку\n"
@@ -138,6 +142,59 @@ void print_report_row(std::ostream& out, std::string_view name, const std::array
     out << dispatch::pad_left(std::to_string(cells[i]), kReportWidths[i]);
   }
   out << dispatch::pad_left(std::to_string(total), kReportWidths[5]) << '\n';
+}
+
+int cmd_queue(int argc, char* argv[]) {
+  if (argc != 3) {
+    std::cerr << "Использование: dispatch queue <файл.csv>\n";
+    return 2;
+  }
+  try {
+    const auto registry = dispatch::Registry::load(argv[2], std::cerr);
+    const auto queue = dispatch::open_queue(registry);
+    for (const dispatch::Request& request : queue) {
+      std::cout << "№" << request.id << " | " << request.priority << " | " << request.created
+                << " | " << request.kind << " | " << request.state << " | " << request.house
+                << ", кв. " << request.flat << '\n';
+    }
+    std::cout << "в очереди: " << queue.size() << '\n';
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
+}
+
+int cmd_suggest(int argc, char* argv[]) {
+  int id = 0;
+  if ((argc != 5 && argc != 6) || !is_positive_int(argv[4], id)) {
+    std::cerr << "Использование: dispatch suggest <файл.csv> <мастера.csv> <номер> [правило]\n";
+    return 2;
+  }
+  try {
+    const auto registry = dispatch::Registry::load(argv[2], std::cerr);
+    const auto masters = dispatch::load_masters(argv[3]);
+    const auto policy = dispatch::make_policy(argc == 6 ? argv[5] : "specialty");
+    const std::string label = "заявка " + std::to_string(id);
+    const dispatch::Request* request = registry.find(id);
+    if (request == nullptr) {
+      throw dispatch::NotFound(label + " не найдена");
+    }
+    if (request->state != "новая" && request->state != "назначена") {
+      throw dispatch::TransitionError(label + ": нельзя назначить заявку в состоянии «" +
+                                      request->state + "»");
+    }
+    const dispatch::Master* master = policy->choose(*request, masters, registry);
+    if (master == nullptr) {
+      throw std::runtime_error(label + ": некого назначить");
+    }
+    std::cout << label << " (" << request->kind << "): " << master->name << ", в работе "
+              << dispatch::workload(registry, master->name) << '\n';
+    return 0;
+  } catch (const std::exception& e) {
+    std::cerr << e.what() << '\n';
+    return 1;
+  }
 }
 
 int cmd_update(int argc, char* argv[]) {
@@ -396,6 +453,12 @@ int main(int argc, char* argv[]) {
   }
   if (arg == "check") {
     return cmd_check(argc, argv);
+  }
+  if (arg == "queue") {
+    return cmd_queue(argc, argv);
+  }
+  if (arg == "suggest") {
+    return cmd_suggest(argc, argv);
   }
   if (arg == "assign" || arg == "done" || arg == "close" || arg == "cancel") {
     return cmd_update(argc, argv);
