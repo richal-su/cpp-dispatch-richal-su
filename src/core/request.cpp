@@ -74,14 +74,16 @@ bool parse_two_digits(std::string_view s, std::size_t pos, int& out) {
 
 namespace detail {
 
-bool is_datetime(std::string_view s) {
+bool parse_datetime(std::string_view s, std::chrono::sys_time<std::chrono::minutes>& result) {
   if (s.size() != 16) {
     return false;
   }
+  int year = 0;
   for (std::size_t i = 0; i < 4; ++i) {
     if (s[i] < '0' || s[i] > '9') {
       return false;
     }
+    year = year * 10 + (s[i] - '0');
   }
   if (s[4] != '-' || s[7] != '-' || s[10] != ' ' || s[13] != ':') {
     return false;
@@ -94,7 +96,19 @@ bool is_datetime(std::string_view s) {
       !parse_two_digits(s, 11, hour) || !parse_two_digits(s, 14, minute)) {
     return false;
   }
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31 && hour <= 23 && minute <= 59;
+  const std::chrono::year_month_day date{
+      std::chrono::year{year}, std::chrono::month{static_cast<unsigned>(month)},
+      std::chrono::day{static_cast<unsigned>(day)}};
+  if (!date.ok() || hour > 23 || minute > 59) {
+    return false;
+  }
+  result = std::chrono::sys_days{date} + std::chrono::hours{hour} + std::chrono::minutes{minute};
+  return true;
+}
+
+bool is_datetime(std::string_view s) {
+  std::chrono::sys_time<std::chrono::minutes> result;
+  return parse_datetime(s, result);
 }
 
 }  // namespace detail

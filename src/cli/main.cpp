@@ -1,6 +1,7 @@
 #include "dispatch/masters.hpp"
 #include "dispatch/queue.hpp"
 #include "dispatch/registry.hpp"
+#include "dispatch/sla.hpp"
 #include "dispatch/store.hpp"
 #include "dispatch/text.hpp"
 #include "version.hpp"
@@ -9,10 +10,14 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <iomanip>
 #include <iostream>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -33,6 +38,14 @@ constexpr std::array<std::string_view, 5> kStates = {
 
 constexpr std::array<std::size_t, 6> kReportWidths = {7, 11, 11, 9, 10, 7};
 
+constexpr std::array<std::size_t, 4> kStatsWidths = {11, 12, 11, 9};
+
+struct StatsTotals {
+  std::size_t completed = 0;
+  std::size_t late = 0;
+  long long minutes = 0;
+};
+
 void print_help(std::ostream& out) {
   out << "Использование: dispatch <команда> [параметры]\n"
       << "  --version                 показать версию программы\n"
@@ -40,6 +53,7 @@ void print_help(std::ostream& out) {
       << "  count <файл.csv>          сводка заявок по видам работ\n"
       << "  show <файл.csv> <номер>   показать заявку по номеру\n"
       << "  report <файл.csv>         таблица «вид работ × состояние»\n"
+      << "  stats <файл.csv>          сроки выполнения и лучшие мастера\n"
       << "  find <файл.csv> <слова…>  поиск по адресу, телефону, описанию\n"
       << "  check <файл.csv>          проверка файла заявок\n"
       << "  queue <файл.csv>          очередь открытых заявок\n"
@@ -142,6 +156,84 @@ void print_report_row(std::ostream& out, std::string_view name, const std::array
     out << dispatch::pad_left(std::to_string(cells[i]), kReportWidths[i]);
   }
   out << dispatch::pad_left(std::to_string(total), kReportWidths[5]) << '\n';
+}
+
+void print_stats_row(std::ostream& out, std::string_view name, const StatsTotals& totals) {
+  std::string percentage = "—";
+  std::string average = "—";
+  if (totals.completed > 0) {
+    std::ostringstream value;
+    value.imbue(std::locale::classic());
+    value << std::fixed << std::setprecision(1)
+          << 100.0 * static_cast<double>(totals.completed - totals.late) /
+                 static_cast<double>(totals.completed);
+    percentage = value.str();
+    const auto mean = totals.minutes / static_cast<long long>(totals.completed);
+    const auto magnitude = mean < 0 ? -mean : mean;
+    const auto minutes = std::to_string(magnitude % 60);
+    average = (mean < 0 ? "-" : "") + std::to_string(magnitude / 60) + ":" +
+              std::string(2 - minutes.size(), '0') + minutes;
+  }
+  out << dispatch::pad_right(name, 12)
+      << dispatch::pad_left(std::to_string(totals.completed), kStatsWidths[0])
+      << dispatch::pad_left(std::to_string(totals.late), kStatsWidths[1])
+      << dispatch::pad_left(percentage, kStatsWidths[2])
+      << dispatch::pad_left(average, kStatsWidths[3]) << '\n';
+}
+
+int cmd_stats(int argc, char* argv[]) {
+  if (argc != 3) {
+    std::cerr << "Использование: dispatch stats <файл.csv>\n";
+    return 2;
+  }
+  std::vector<dispatch::Request> requests;
+  if (!load_file(argv[2], requests)) {
+    return 1;
+  }
+  std::array<StatsTotals, 6> by_kind{};
+  std::unordered_map<std::string, std::size_t> master_counts;
+  for (const dispatch::Request& request : requests) {
+    if (request.state != "выполнена" && request.state != "закрыта") {
+      continue;
+    }
+    const int kind = index_of(request.kind, kKinds);
+    auto& totals = by_kind[static_cast<std::size_t>(kind)];
+    ++totals.completed;
+    totals.late += dispatch::overdue(request);
+    totals.minutes += dispatch::minutes_between(request.created, request.done);
+    ++master_counts[request.master];
+  }
+
+  constexpr std::array<std::string_view, 4> headings = {
+      "выполнено", "просрочено", "в срок, %", "среднее"};
+  std::cout << dispatch::pad_right("Вид работ", 12);
+  for (std::size_t i = 0; i < headings.size(); ++i) {
+    std::cout << dispatch::pad_left(headings[i], kStatsWidths[i]);
+  }
+  std::cout << '\n';
+  StatsTotals total;
+  for (std::size_t i = 0; i < kKinds.size(); ++i) {
+    print_stats_row(std::cout, kKinds[i], by_kind[i]);
+    total.completed += by_kind[i].completed;
+    total.late += by_kind[i].late;
+    total.minutes += by_kind[i].minutes;
+  }
+  print_stats_row(std::cout, "всего", total);
+
+  std::vector<std::pair<std::string, std::size_t>> ranking(master_counts.begin(), master_counts.end());
+  std::sort(ranking.begin(), ranking.end(), [](const auto& a, const auto& b) {
+    if (a.second != b.second) {
+      return a.second > b.second;
+    }
+    return a.first < b.first;
+  });
+  if (!ranking.empty()) {
+    std::cout << "\nЛучшие мастера:\n";
+    for (std::size_t i = 0; i < std::min(std::size_t{3}, ranking.size()); ++i) {
+      std::cout << "  " << i + 1 << ". " << ranking[i].first << " — " << ranking[i].second << '\n';
+    }
+  }
+  return 0;
 }
 
 int cmd_queue(int argc, char* argv[]) {
@@ -447,6 +539,9 @@ int main(int argc, char* argv[]) {
   }
   if (arg == "report") {
     return cmd_report(argc, argv);
+  }
+  if (arg == "stats") {
+    return cmd_stats(argc, argv);
   }
   if (arg == "find") {
     return cmd_find(argc, argv);
