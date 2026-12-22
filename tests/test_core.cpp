@@ -4,6 +4,7 @@
 #include "dispatch/queue.hpp"
 #include "dispatch/registry.hpp"
 #include "dispatch/request.hpp"
+#include "dispatch/sla.hpp"
 #include "dispatch/store.hpp"
 #include "dispatch/text.hpp"
 
@@ -208,4 +209,20 @@ TEST("очередь сравнивает дату до номера и возв
     CHECK_EQ(registry.find(8)->text, earlier.text);
   }
   CHECK_EQ(registry.all()[0].id, 7);
+}
+
+TEST("календарь отвергает несуществующую дату при чтении CSV и расчёте срока") {
+  std::string invalid = kGood;
+  invalid.replace(invalid.find("2026-09-01"), 10, "2026-02-29");
+  CHECK_THROWS(dispatch::parse_request(invalid), dispatch::ParseError);
+  CHECK_THROWS(dispatch::deadline("2026-02-29 10:00", "обычная"), std::invalid_argument);
+  CHECK_THROWS(dispatch::deadline("2026-04-31 10:00", "плановая"), std::invalid_argument);
+  invalid.replace(invalid.find("2026-02-29"), 10, "2028-02-29");
+  CHECK_EQ(dispatch::parse_request(invalid).created, std::string("2028-02-29 01:20"));
+}
+
+TEST("minutes_between сохраняет знак и учитывает календарные границы века") {
+  CHECK_EQ(dispatch::minutes_between("2027-01-01 00:15", "2026-12-31 23:45"), -30LL);
+  CHECK_EQ(dispatch::minutes_between("2000-02-28 00:00", "2000-03-01 00:00"), 2880LL);
+  CHECK_EQ(dispatch::minutes_between("2100-02-28 00:00", "2100-03-01 00:00"), 1440LL);
 }
