@@ -80,7 +80,8 @@ TEST("ПИ-01: регистрация, сохранение, уникальны�
         return;
     }
     search->setText("2");
-    CHECK(view->model()->rowCount() > 0);
+    CHECK_EQ(view->model()->rowCount(), 1);
+    CHECK_EQ(view->model()->data(view->model()->index(0, 0)).toInt(), 2);
     CHECK_EQ(fixture.workspace.registry().find(2)->text, draft().text);
     auto quoted = draft();
     quoted.text = "\"Кран\"; заменить прокладку";

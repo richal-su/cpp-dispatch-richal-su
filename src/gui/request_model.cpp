@@ -148,13 +148,16 @@ bool RequestFilter::filterAcceptsRow(int row, const QModelIndex&) const {
     const auto* model = static_cast<const RequestModel*>(sourceModel());
     const auto& r = model->request(row);
     if (!search_.isEmpty()) {
+        bool number = false;
+        const int id = search_.toInt(&number);
+        number = number && id > 0 && !search_.startsWith('+');
         const QString values = QStringLiteral("%1 %2 %3 %4 %5 %6 %7")
                                    .arg(r.id)
                                    .arg(QString::fromStdString(r.house))
                                    .arg(r.flat)
                                    .arg(QString::fromStdString(r.phone), QString::fromStdString(r.text),
                                         QString::fromStdString(r.state), QString::fromStdString(r.master));
-        if (!values.contains(search_, Qt::CaseInsensitive)) {
+        if (number ? r.id != id : !values.contains(search_, Qt::CaseInsensitive)) {
             return false;
         }
     }
