@@ -3,9 +3,9 @@
  */
 #pragma once
 
-#include "dispatch/request.hpp"
-
 #include <string>
+
+#include "dispatch/request.hpp"
 
 namespace dispatch {
 

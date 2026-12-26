@@ -3,19 +3,19 @@
  */
 #pragma once
 
-#include "dispatch/registry.hpp"
-
 #include <iosfwd>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "dispatch/registry.hpp"
+
 namespace dispatch {
 
 /** @brief Мастер и его специальность. */
 struct Master {
-  std::string name; ///< Имя мастера.
-  std::string specialty; ///< Специальность мастера.
+    std::string name;       ///< Имя мастера.
+    std::string specialty;  ///< Специальность мастера.
 };
 
 /** @brief Читает файл мастеров из потока.
@@ -41,42 +41,42 @@ int workload(const Registry& registry, const std::string& master);
 /** @brief Интерфейс правила выбора мастера. */
 class AssignPolicy {
 public:
-  virtual ~AssignPolicy() = default;
-  // Возвращает указатель на элемент masters или nullptr, если подходящего нет.
-  /** @brief Выбирает мастера по правилу.
-   * @param request Заявка.
-   * @param masters Список мастеров.
-   * @param registry Реестр заявок.
-   * @return Указатель на элемент masters или nullptr.
-   */
-  virtual const Master* choose(const Request& request, const std::vector<Master>& masters,
-                               const Registry& registry) const = 0;
+    virtual ~AssignPolicy() = default;
+    // Возвращает указатель на элемент masters или nullptr, если подходящего нет.
+    /** @brief Выбирает мастера по правилу.
+     * @param request Заявка.
+     * @param masters Список мастеров.
+     * @param registry Реестр заявок.
+     * @return Указатель на элемент masters или nullptr.
+     */
+    virtual const Master* choose(const Request& request, const std::vector<Master>& masters,
+                                 const Registry& registry) const = 0;
 };
 
 /** @brief Выбор по специальности и загрузке. */
 class SpecialtyPolicy : public AssignPolicy {
 public:
-  /** @brief Выбирает мастера по правилу.
-   * @param request Заявка.
-   * @param masters Список мастеров.
-   * @param registry Реестр заявок.
-   * @return Указатель на элемент masters или nullptr.
-   */
-  const Master* choose(const Request& request, const std::vector<Master>& masters,
-                       const Registry& registry) const override;
+    /** @brief Выбирает мастера по правилу.
+     * @param request Заявка.
+     * @param masters Список мастеров.
+     * @param registry Реестр заявок.
+     * @return Указатель на элемент masters или nullptr.
+     */
+    const Master* choose(const Request& request, const std::vector<Master>& masters,
+                         const Registry& registry) const override;
 };
 
 /** @brief Выбор по наименьшей загрузке. */
 class LeastLoadedPolicy : public AssignPolicy {
 public:
-  /** @brief Выбирает мастера по правилу.
-   * @param request Заявка.
-   * @param masters Список мастеров.
-   * @param registry Реестр заявок.
-   * @return Указатель на элемент masters или nullptr.
-   */
-  const Master* choose(const Request& request, const std::vector<Master>& masters,
-                       const Registry& registry) const override;
+    /** @brief Выбирает мастера по правилу.
+     * @param request Заявка.
+     * @param masters Список мастеров.
+     * @param registry Реестр заявок.
+     * @return Указатель на элемент masters или nullptr.
+     */
+    const Master* choose(const Request& request, const std::vector<Master>& masters,
+                         const Registry& registry) const override;
 };
 
 /** @brief Создаёт правило назначения.

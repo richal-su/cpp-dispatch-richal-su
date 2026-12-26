@@ -11,7 +11,9 @@ inline constexpr std::array<std::string_view, 6> kKinds = {
 };
 
 inline constexpr std::array<std::string_view, 3> kPriorities = {
-    "аварийная", "обычная", "плановая",
+    "аварийная",
+    "обычная",
+    "плановая",
 };
 
 bool is_datetime(std::string_view value);

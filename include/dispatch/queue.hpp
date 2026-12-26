@@ -3,10 +3,10 @@
  */
 #pragma once
 
-#include "dispatch/registry.hpp"
-
 #include <compare>
 #include <vector>
+
+#include "dispatch/registry.hpp"
 
 namespace dispatch {
 

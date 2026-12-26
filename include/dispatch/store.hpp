@@ -3,25 +3,25 @@
  */
 #pragma once
 
-#include "dispatch/request.hpp"
-
 #include <cstddef>
 #include <iosfwd>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "dispatch/request.hpp"
+
 namespace dispatch {
 
 /** @brief Ошибка файла заявок. */
 class FileError : public std::runtime_error {
-  using std::runtime_error::runtime_error;
+    using std::runtime_error::runtime_error;
 };
 
 /** @brief Итоги чтения файла. */
 struct ReadStats {
-  std::size_t rows = 0; ///< Непустые строки заявок.
-  std::size_t errors = 0; ///< Строки с ошибками.
+    std::size_t rows = 0;    ///< Непустые строки заявок.
+    std::size_t errors = 0;  ///< Строки с ошибками.
 };
 
 // Заявки из потока: заголовок (с BOM или без), строки с '\r' или без.
@@ -34,8 +34,7 @@ struct ReadStats {
  * @return Корректные заявки.
  * @throws FileError При неверном заголовке.
  */
-std::vector<Request> read_requests(std::istream& in, std::ostream& errors,
-                                  ReadStats* stats = nullptr);
+std::vector<Request> read_requests(std::istream& in, std::ostream& errors, ReadStats* stats = nullptr);
 
 // Открывает файл и вызывает read_requests. Нет файла — FileError «не открыть файл».
 /** @brief Открывает CSV и читает заявки.
@@ -45,8 +44,7 @@ std::vector<Request> read_requests(std::istream& in, std::ostream& errors,
  * @return Корректные заявки.
  * @throws FileError При ошибке открытия или заголовка.
  */
-std::vector<Request> load_requests(const std::string& path, std::ostream& errors,
-                                  ReadStats* stats = nullptr);
+std::vector<Request> load_requests(const std::string& path, std::ostream& errors, ReadStats* stats = nullptr);
 
 /** @brief Находит заявку по номеру.
  * @param all Список заявок.
