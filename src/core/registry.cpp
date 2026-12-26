@@ -20,10 +20,22 @@
 namespace dispatch {
 namespace {
 
-void write_request(std::ostream& out, const Request& request) {
+void write_request(std::ostream& out, const Request& request, bool excel = false) {
     out << request.id << ';' << request.created << ';' << request.house << ';' << request.entrance << ';'
         << request.flat << ';' << request.phone << ';' << request.kind << ';' << request.priority << ';'
-        << request.state << ';' << request.master << ';' << request.done << ';' << request.text;
+        << request.state << ';' << request.master << ';' << request.done << ';';
+    if (excel && request.text.find_first_of(";\"") != std::string::npos) {
+        out << '"';
+        for (const char character : request.text) {
+            if (character == '"') {
+                out << '"';
+            }
+            out << character;
+        }
+        out << '"';
+    } else {
+        out << request.text;
+    }
 }
 
 void require_state(const Request& request, bool allowed, const std::string& action) {
@@ -48,7 +60,9 @@ Registry Registry::load(const std::string& path, std::ostream& errors) {
     return Registry(load_requests(path, errors));
 }
 
-void Registry::save(const std::string& path) const {
+void Registry::save(const std::string& path) const { save_impl(path, false); }
+void Registry::save_excel(const std::string& path) const { save_impl(path, true); }
+void Registry::save_impl(const std::string& path, bool excel) const {
     const std::filesystem::path target(std::u8string(path.begin(), path.end()));
     auto temporary = target;
     temporary += ".tmp";
@@ -62,7 +76,7 @@ void Registry::save(const std::string& path) const {
         out.exceptions(std::ios::failbit | std::ios::badbit);
         out << "\xEF\xBB\xBF" << detail::kRequestHeader << "\r\n";
         for (const Request& request : requests_) {
-            write_request(out, request);
+            write_request(out, request, excel);
             out << "\r\n";
         }
         out.close();
@@ -133,7 +147,7 @@ int Registry::add(Request draft, const std::string& now) {
     }
     std::ostringstream line;
     line.imbue(std::locale::classic());
-    write_request(line, draft);
+    write_request(line, draft, true);
     Request checked = parse_request(line.str());
     if (draft.text.find_first_of("\r\n") != std::string::npos) {
         throw ParseError("описание: перевод строки");

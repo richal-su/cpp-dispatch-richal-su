@@ -79,6 +79,19 @@ public:
                          const Registry& registry) const override;
 };
 
+/** @brief Назначение по ФТ-03 с резервным выбором среди всех мастеров. */
+class DispatcherPolicy : public AssignPolicy {
+public:
+    /** @brief Выбирает свободного специалиста, универсала или наименее загруженного мастера.
+     * @param request Заявка.
+     * @param masters Справочник мастеров.
+     * @param registry Реестр для расчёта загрузки.
+     * @return Выбранный мастер либо nullptr для пустого справочника.
+     */
+    const Master* choose(const Request& request, const std::vector<Master>& masters,
+                         const Registry& registry) const override;
+};
+
 /** @brief Создаёт правило назначения.
  * @param name Название правила.
  * @return Правило выбора мастера.

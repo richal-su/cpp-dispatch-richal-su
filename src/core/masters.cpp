@@ -116,6 +116,9 @@ const Master* LeastLoadedPolicy::choose(const Request&, const std::vector<Master
 }
 
 std::unique_ptr<AssignPolicy> make_policy(const std::string& name) {
+    if (name == "dispatch") {
+        return std::make_unique<DispatcherPolicy>();
+    }
     if (name == "specialty") {
         return std::make_unique<SpecialtyPolicy>();
     }
@@ -123,6 +126,29 @@ std::unique_ptr<AssignPolicy> make_policy(const std::string& name) {
         return std::make_unique<LeastLoadedPolicy>();
     }
     throw std::invalid_argument("неизвестное правило «" + name + "»");
+}
+
+const Master* DispatcherPolicy::choose(const Request& request, const std::vector<Master>& masters,
+                                       const Registry& registry) const {
+    const Master* best = nullptr;
+    int best_group = 0;
+    int best_load = 0;
+    for (const auto& master : masters) {
+        const int load = workload(registry, master.name);
+        int group = 2;
+        if (load < 3 && master.specialty == request.kind) {
+            group = 0;
+        } else if (load < 3 && master.specialty == "универсал") {
+            group = 1;
+        }
+        if (best == nullptr ||
+            std::tie(group, load, master.name) < std::tie(best_group, best_load, best->name)) {
+            best = &master;
+            best_group = group;
+            best_load = load;
+        }
+    }
+    return best;
 }
 
 }  // namespace dispatch

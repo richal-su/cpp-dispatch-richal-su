@@ -45,6 +45,11 @@ public:
      * @throws FileError При ошибке записи или замены.
      */
     void save(const std::string& path) const;
+    /** @brief Сохраняет CSV для Excel, экранируя описание с разделителями и кавычками.
+     * @param path Путь к файлу.
+     * @throws FileError При ошибке записи.
+     */
+    void save_excel(const std::string& path) const;
     /** @brief Возвращает заявки для чтения.
      * @return Ссылка на список заявок.
      */
@@ -90,6 +95,7 @@ public:
     void cancel(int id);
 
 private:
+    void save_impl(const std::string& path, bool excel) const;
     Request& get(int id);
     std::vector<Request> requests_;
 };

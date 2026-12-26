@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "dispatch/calendar.hpp"
 #include "validation.hpp"
 
 namespace dispatch {
@@ -48,6 +49,9 @@ std::chrono::sys_time<std::chrono::minutes> deadline_at(std::chrono::sys_time<st
 }  // namespace
 
 std::string deadline(const std::string& created, const std::string& priority) {
+    if (priority == "плановая") {
+        return deadline(created, priority, WorkCalendar::russia_2026());
+    }
     const auto due = deadline_at(parse_time(created), priority);
     const auto day = std::chrono::floor<std::chrono::days>(due);
     const std::chrono::year_month_day date{day};
@@ -68,8 +72,7 @@ bool overdue(const Request& request) {
     if (request.done.empty()) {
         return false;
     }
-    const auto due = deadline_at(parse_time(request.created), request.priority);
-    return parse_time(request.done) > due;
+    return minutes_between(deadline(request.created, request.priority), request.done) > 0;
 }
 
 }  // namespace dispatch
