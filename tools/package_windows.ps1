@@ -1,6 +1,9 @@
 param([string]$OutputDirectory = (Join-Path $env:TEMP 'dispatch-windows'))
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+$deliveryDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+# MinGW objdump не принимает путь с кириллицей: сборка комплекта идёт в TEMP.
+$OutputDirectory = Join-Path $env:TEMP ('dispatch-package-' + [guid]::NewGuid().ToString('N'))
 $build = Join-Path $env:TEMP 'dispatch-package-build'
 $env:Path = "C:\msys64\mingw64\bin;C:\msys64\usr\bin;" + $env:Path
 cmake -S $root -B $build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSAN=OFF
@@ -20,7 +23,9 @@ Get-ChildItem -LiteralPath $OutputDirectory -Recurse -File | Where-Object { $_.E
 while ($queue.Count -gt 0) {
     $binary = $queue.Dequeue()
     if (-not $seen.Add($binary)) { continue }
-    foreach ($line in (& objdump -p $binary)) {
+    $imports = & objdump -p $binary
+    if ($LASTEXITCODE -ne 0) { throw "Не прочитаны зависимости: $binary" }
+    foreach ($line in $imports) {
         if ($line -notmatch 'DLL Name:\s*(\S+)') { continue }
         $name = $Matches[1]
         $destination = Join-Path $OutputDirectory $name
@@ -35,7 +40,11 @@ foreach ($directory in @('data', 'docs', 'tools')) {
     Copy-Item -LiteralPath (Join-Path $root $directory) -Destination $OutputDirectory -Recurse -Force
 }
 Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'CHANGELOG.md') -Destination $OutputDirectory -Force
-$archive = $OutputDirectory + '.zip'
+New-Item -ItemType Directory -Force -Path $deliveryDirectory | Out-Null
+Get-ChildItem -LiteralPath $OutputDirectory | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $deliveryDirectory -Recurse -Force
+}
+$archive = $deliveryDirectory + '.zip'
 Compress-Archive -Path (Join-Path $OutputDirectory '*') -DestinationPath $archive -Force
-Write-Output "Комплект Windows: $OutputDirectory"
+Write-Output "Комплект Windows: $deliveryDirectory"
 Write-Output "Архив: $archive"
