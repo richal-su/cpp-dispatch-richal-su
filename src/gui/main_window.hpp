@@ -3,6 +3,7 @@
 #include <QMainWindow>
 
 #include "dispatch/registry.hpp"
+#include "workspace.hpp"
 
 class QLabel;
 class QTableView;
@@ -20,6 +21,17 @@ public:
 
 private:
     void refresh_table();
+    void install_workflow();
+    bool ensure_login();
+    void create_account(bool first = false);
+    void update_session();
+    void show_card();
+    void change_request(const QString& action);
+    void show_report();
+    void edit_calendar();
+    int selected_id() const;
+    Workspace workspace_;
+    QLabel* session_ = nullptr;
     QTableView* table_;
     QLabel* summary_;
     QLabel* shown_;

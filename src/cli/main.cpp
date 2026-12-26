@@ -2,6 +2,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <locale>
@@ -298,6 +299,13 @@ int cmd_update(int argc, char* argv[]) {
     }
 
     try {
+        const std::string managed_path = std::string(argv[2]) + ".users.json";
+        if (std::filesystem::exists(
+                std::filesystem::path(std::u8string(managed_path.begin(), managed_path.end())))) {
+            std::cerr
+                << "Для этого реестра настроены права доступа. Изменяйте заявки через окно после входа.\n";
+            return 1;
+        }
         std::ostringstream errors;
         auto registry = dispatch::Registry::load(argv[2], errors);
         if (!errors.str().empty()) {

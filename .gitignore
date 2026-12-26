@@ -9,3 +9,10 @@ out/
 *.user
 CMakeUserPresets.json
 build-release/
+__pycache__/
+*.pyc
+*.csv.audit.json
+*.csv.users.json
+*.csv.calendar.json
+*.csv.lock
+*.csv.tmp

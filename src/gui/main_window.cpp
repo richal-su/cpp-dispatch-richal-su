@@ -89,7 +89,9 @@ MainWindow::MainWindow(QWidget* parent)
     connect(open_action, &QAction::triggered, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Открыть файл заявок"), {},
                                                           QStringLiteral("CSV (*.csv);;Все файлы (*)"));
-        if (!path.isEmpty()) open_file(path);
+        if (!path.isEmpty()) {
+            open_file(path);
+        }
     });
 
     auto* requests_menu = menuBar()->addMenu(QStringLiteral("Заявки"));
@@ -101,12 +103,16 @@ MainWindow::MainWindow(QWidget* parent)
             summary_->setText(QStringLiteral("файл не открыт"));
             return;
         }
+        if (!ensure_login()) {
+            return;
+        }
         NewRequestDialog dialog(this);
         if (dialog.exec() == QDialog::Accepted) {
             add_request(dialog.draft(),
                         QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm")));
         }
     });
+    install_workflow();
 }
 
 bool MainWindow::open_file(const QString& path) {
@@ -116,16 +122,28 @@ bool MainWindow::open_file(const QString& path) {
     registry_ = {};
     file_errors_ = 0;
     setWindowTitle(QStringLiteral("Диспетчер"));
+    workspace_.logout();
+    update_session();
     try {
         std::ostringstream errors;
         dispatch::ReadStats stats;
         registry_ = dispatch::Registry(dispatch::load_requests(path.toStdString(), errors, &stats));
         path_ = QFileInfo(path).absoluteFilePath();
         file_errors_ = stats.errors;
+        if (file_errors_ == 0) {
+            workspace_.open(path_);
+            registry_ = workspace_.registry();
+        }
         refresh_table();
         setWindowTitle(QStringLiteral("Диспетчер — %1").arg(QFileInfo(path).fileName()));
+        update_session();
         return true;
     } catch (const dispatch::FileError& error) {
+        summary_->setText(QString::fromStdString(error.what()));
+        return false;
+    } catch (const std::exception& error) {
+        path_.clear();
+        registry_ = {};
         summary_->setText(QString::fromStdString(error.what()));
         return false;
     }
@@ -141,6 +159,13 @@ bool MainWindow::add_request(const dispatch::Request& draft, const QString& now)
         return false;
     }
     try {
+        if (workspace_.has_accounts()) {
+            workspace_.add(draft, now);
+            model_->set_registry(dispatch::Registry{});
+            registry_ = workspace_.registry();
+            refresh_table();
+            return true;
+        }
         auto updated = registry_;
         updated.add(draft, now.toStdString());
         updated.save(path_.toStdString());
@@ -152,6 +177,8 @@ bool MainWindow::add_request(const dispatch::Request& draft, const QString& now)
         summary_->setText(QString::fromStdString(error.what()));
     } catch (const dispatch::FileError& error) {
         summary_->setText(QString::fromStdString(error.what()));
+    } catch (const std::exception& error) {
+        summary_->setText(QString::fromStdString(error.what()));
     }
     return false;
 }
@@ -160,6 +187,7 @@ void MainWindow::refresh_table() {
     const auto& requests = registry_.all();
     const auto open_count = std::count_if(requests.begin(), requests.end(), dispatch::is_open);
     model_->set_registry(registry_);
+    model_->set_calendar(workspace_.calendar());
     chart_->set_days(dispatch::per_day(registry_));
     shown_->setText(QStringLiteral("показано: %1").arg(filter_->rowCount()));
 

@@ -189,6 +189,23 @@ Request parse_request(const std::string& line) {
     r.master = fields[9];
     r.done = fields[10];
     r.text = fields[11];
+    if (r.text.size() >= 2 && r.text.front() == '"' && r.text.back() == '"') {
+        std::string decoded;
+        bool quoted = true;
+        for (std::size_t i = 1; i + 1 < r.text.size(); ++i) {
+            if (r.text[i] == '"') {
+                if (i + 2 >= r.text.size() || r.text[i + 1] != '"') {
+                    quoted = false;
+                    break;
+                }
+                ++i;
+            }
+            decoded += r.text[i];
+        }
+        if (quoted) {
+            r.text = std::move(decoded);
+        }
+    }
 
     if ((r.state == "назначена" || r.state == "выполнена" || r.state == "закрыта") && is_blank(r.master)) {
         throw ParseError("нет мастера у заявки в состоянии «" + r.state + "»");
