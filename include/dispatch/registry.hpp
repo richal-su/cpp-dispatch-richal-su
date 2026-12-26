@@ -28,6 +28,7 @@ public:
   const std::vector<Request>& all() const;
   const Request* find(int id) const;
   std::size_t size() const;
+  int add(Request draft, const std::string& now);
 
   void assign(int id, const std::string& master);
   void complete(int id, const std::string& when);
