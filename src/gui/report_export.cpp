@@ -6,6 +6,7 @@
 #include <QStringList>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 namespace {
@@ -30,13 +31,17 @@ void zip(const QString& path, std::vector<Entry> entries) {
     QDataStream out(&bytes, QIODevice::WriteOnly);
     out.setByteOrder(QDataStream::LittleEndian);
     for (auto& entry : entries) {
+        if (entry.name.size() > std::numeric_limits<quint16>::max() ||
+            entry.data.size() > std::numeric_limits<int>::max()) {
+            throw std::runtime_error("слишком большой лист книги Excel");
+        }
         entry.crc = crc32(entry.data);
         entry.offset = static_cast<quint32>(bytes.size());
         out << quint32(0x04034B50) << quint16(20) << quint16(0) << quint16(0) << quint16(0) << quint16(33)
             << entry.crc << quint32(entry.data.size()) << quint32(entry.data.size())
             << quint16(entry.name.size()) << quint16(0);
-        out.writeRawData(entry.name.constData(), entry.name.size());
-        out.writeRawData(entry.data.constData(), entry.data.size());
+        out.writeRawData(entry.name.constData(), static_cast<int>(entry.name.size()));
+        out.writeRawData(entry.data.constData(), static_cast<int>(entry.data.size()));
     }
     const auto offset = static_cast<quint32>(bytes.size());
     for (const auto& entry : entries) {
@@ -44,7 +49,7 @@ void zip(const QString& path, std::vector<Entry> entries) {
             << quint16(33) << entry.crc << quint32(entry.data.size()) << quint32(entry.data.size())
             << quint16(entry.name.size()) << quint16(0) << quint16(0) << quint16(0) << quint16(0)
             << quint32(0) << entry.offset;
-        out.writeRawData(entry.name.constData(), entry.name.size());
+        out.writeRawData(entry.name.constData(), static_cast<int>(entry.name.size()));
     }
     const auto size = static_cast<quint32>(bytes.size()) - offset;
     out << quint32(0x06054B50) << quint16(0) << quint16(0) << quint16(entries.size())
