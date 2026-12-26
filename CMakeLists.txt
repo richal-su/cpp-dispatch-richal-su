@@ -27,8 +27,12 @@ add_test(NAME dispatch_tests COMMAND dispatch_tests)
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTOUIC ON)
 
-add_library(dispatch_gui_lib STATIC src/gui/main_window.cpp)
+add_library(dispatch_gui_lib STATIC
+  src/gui/main_window.cpp
+  src/gui/new_request_dialog.cpp
+  src/gui/new_request_dialog.ui)
 target_include_directories(dispatch_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/gui)
 target_link_libraries(dispatch_gui_lib PUBLIC dispatch_core Qt6::Widgets)
 

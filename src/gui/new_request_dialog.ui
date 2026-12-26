@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>NewRequestDialog</class>
+ <widget class="QDialog" name="NewRequestDialog">
+  <property name="windowTitle"><string>Новая заявка</string></property>
+  <property name="minimumWidth"><number>420</number></property>
+  <layout class="QFormLayout" name="formLayout">
+    <item row="0" column="0">
+     <widget class="QLabel" name="houseEditLabel">
+      <property name="text"><string>Дом</string></property>
+      <property name="buddy"><cstring>houseEdit</cstring></property>
+     </widget>
+    </item>
+    <item row="0" column="1">
+     <widget class="QLineEdit" name="houseEdit">
+
+     </widget>
+    </item>
+    <item row="1" column="0">
+     <widget class="QLabel" name="entranceSpinLabel">
+      <property name="text"><string>Подъезд</string></property>
+      <property name="buddy"><cstring>entranceSpin</cstring></property>
+     </widget>
+    </item>
+    <item row="1" column="1">
+     <widget class="QSpinBox" name="entranceSpin">
+       <property name="minimum"><number>1</number></property><property name="maximum"><number>30</number></property>
+     </widget>
+    </item>
+    <item row="2" column="0">
+     <widget class="QLabel" name="flatSpinLabel">
+      <property name="text"><string>Квартира</string></property>
+      <property name="buddy"><cstring>flatSpin</cstring></property>
+     </widget>
+    </item>
+    <item row="2" column="1">
+     <widget class="QSpinBox" name="flatSpin">
+       <property name="minimum"><number>1</number></property><property name="maximum"><number>2000</number></property>
+     </widget>
+    </item>
+    <item row="3" column="0">
+     <widget class="QLabel" name="phoneEditLabel">
+      <property name="text"><string>Телефон</string></property>
+      <property name="buddy"><cstring>phoneEdit</cstring></property>
+     </widget>
+    </item>
+    <item row="3" column="1">
+     <widget class="QLineEdit" name="phoneEdit">
+       <property name="placeholderText"><string>+7XXXXXXXXXX</string></property>
+     </widget>
+    </item>
+    <item row="4" column="0">
+     <widget class="QLabel" name="kindComboLabel">
+      <property name="text"><string>Вид работ</string></property>
+      <property name="buddy"><cstring>kindCombo</cstring></property>
+     </widget>
+    </item>
+    <item row="4" column="1">
+     <widget class="QComboBox" name="kindCombo">
+       <item><property name="text"><string>сантехника</string></property></item>
+       <item><property name="text"><string>электрика</string></property></item>
+       <item><property name="text"><string>лифт</string></property></item>
+       <item><property name="text"><string>отопление</string></property></item>
+       <item><property name="text"><string>уборка</string></property></item>
+       <item><property name="text"><string>прочее</string></property></item>
+     </widget>
+    </item>
+    <item row="5" column="0">
+     <widget class="QLabel" name="priorityComboLabel">
+      <property name="text"><string>Срочность</string></property>
+      <property name="buddy"><cstring>priorityCombo</cstring></property>
+     </widget>
+    </item>
+    <item row="5" column="1">
+     <widget class="QComboBox" name="priorityCombo">
+       <property name="currentIndex"><number>1</number></property>
+       <item><property name="text"><string>аварийная</string></property></item>
+       <item><property name="text"><string>обычная</string></property></item>
+       <item><property name="text"><string>плановая</string></property></item>
+     </widget>
+    </item>
+    <item row="6" column="0">
+     <widget class="QLabel" name="textEditLabel">
+      <property name="text"><string>Описание</string></property>
+      <property name="buddy"><cstring>textEdit</cstring></property>
+     </widget>
+    </item>
+    <item row="6" column="1">
+     <widget class="QLineEdit" name="textEdit">
+
+     </widget>
+    </item>
+    <item row="7" column="0" colspan="2">
+     <widget class="QDialogButtonBox" name="buttonBox">
+      <property name="standardButtons"><set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set></property>
+     </widget>
+    </item>
+  </layout>
+ </widget>
+ <tabstops>
+  <tabstop>houseEdit</tabstop>
+  <tabstop>entranceSpin</tabstop>
+  <tabstop>flatSpin</tabstop>
+  <tabstop>phoneEdit</tabstop>
+  <tabstop>kindCombo</tabstop>
+  <tabstop>priorityCombo</tabstop>
+  <tabstop>textEdit</tabstop>
+  <tabstop>buttonBox</tabstop>
+ </tabstops>
+ <resources/>
+ <connections/>
+</ui>
