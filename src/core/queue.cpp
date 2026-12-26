@@ -2,8 +2,17 @@
 #include "validation.hpp"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace dispatch {
+
+bool is_open(const Request& request) {
+  return request.state == "новая" || request.state == "назначена";
+}
+
+bool is_open_emergency(const Request& request) {
+  return is_open(request) && request.priority == "аварийная";
+}
 
 std::strong_ordering compare_urgency(const Request& a, const Request& b) {
   const auto priority_a = std::find(detail::kPriorities.begin(), detail::kPriorities.end(), a.priority);
@@ -20,13 +29,26 @@ std::strong_ordering compare_urgency(const Request& a, const Request& b) {
 std::vector<Request> open_queue(const Registry& registry) {
   std::vector<Request> queue;
   for (const Request& request : registry.all()) {
-    if (request.state == "новая" || request.state == "назначена") {
+    if (is_open(request)) {
       queue.push_back(request);
     }
   }
   std::sort(queue.begin(), queue.end(),
             [](const Request& a, const Request& b) { return compare_urgency(a, b) < 0; });
   return queue;
+}
+
+std::vector<Request> display_order(const Registry& registry) {
+  auto requests = open_queue(registry);
+  const auto closed_begin = static_cast<std::ptrdiff_t>(requests.size());
+  for (const Request& request : registry.all()) {
+    if (!is_open(request)) {
+      requests.push_back(request);
+    }
+  }
+  std::sort(requests.begin() + closed_begin, requests.end(),
+            [](const Request& a, const Request& b) { return a.id < b.id; });
+  return requests;
 }
 
 }  // namespace dispatch

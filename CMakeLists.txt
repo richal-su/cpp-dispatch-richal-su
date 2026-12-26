@@ -25,8 +25,32 @@ target_link_libraries(dispatch_tests PRIVATE dispatch_core)
 target_include_directories(dispatch_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/checks)
 add_test(NAME dispatch_tests COMMAND dispatch_tests)
 
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+set(CMAKE_AUTOMOC ON)
+
+add_library(dispatch_gui_lib STATIC src/gui/main_window.cpp)
+target_include_directories(dispatch_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/gui)
+target_link_libraries(dispatch_gui_lib PUBLIC dispatch_core Qt6::Widgets)
+
+# MinGW moc не создаёт выходные файлы в пути с кириллицей.
+if(MINGW AND CMAKE_CURRENT_BINARY_DIR MATCHES "[^ -~]")
+  file(TO_CMAKE_PATH "$ENV{TEMP}" autogen_temp)
+  string(SHA256 autogen_id "${CMAKE_CURRENT_BINARY_DIR}")
+  set_target_properties(dispatch_gui_lib PROPERTIES
+    AUTOGEN_BUILD_DIR "${autogen_temp}/dispatch-autogen/${autogen_id}")
+endif()
+
+add_executable(dispatch-gui src/gui/main.cpp)
+target_link_libraries(dispatch-gui PRIVATE dispatch_gui_lib)
+
 # На Windows проверки курса (bash) ищут файл без суффикса .exe.
 if(WIN32)
+  add_custom_command(
+    TARGET dispatch-gui
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:dispatch-gui>
+            $<TARGET_FILE_DIR:dispatch-gui>/dispatch-gui
+    COMMENT "copy dispatch-gui.exe -> dispatch-gui for course checks")
   add_custom_command(
     TARGET dispatch
     POST_BUILD
