@@ -4,7 +4,10 @@
 #include "dispatch/registry.hpp"
 
 class QLabel;
-class QTableWidget;
+class QTableView;
+class RequestModel;
+class RequestFilter;
+class DayChart;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -16,8 +19,12 @@ public:
 
 private:
   void refresh_table();
-  QTableWidget* table_;
+  QTableView* table_;
   QLabel* summary_;
+  QLabel* shown_;
+  RequestModel* model_;
+  RequestFilter* filter_;
+  DayChart* chart_;
   dispatch::Registry registry_;
   QString path_;
   std::size_t file_errors_ = 0;

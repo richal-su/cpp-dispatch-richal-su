@@ -12,7 +12,8 @@ add_library(dispatch_core STATIC
   src/core/registry.cpp
   src/core/masters.cpp
   src/core/queue.cpp
-  src/core/sla.cpp)
+  src/core/sla.cpp
+  src/core/stats.cpp)
 target_include_directories(dispatch_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_executable(dispatch src/cli/main.cpp)
@@ -31,6 +32,8 @@ set(CMAKE_AUTOUIC ON)
 
 add_library(dispatch_gui_lib STATIC
   src/gui/main_window.cpp
+  src/gui/request_model.cpp
+  src/gui/day_chart.cpp
   src/gui/new_request_dialog.cpp
   src/gui/new_request_dialog.ui)
 target_include_directories(dispatch_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src/gui)

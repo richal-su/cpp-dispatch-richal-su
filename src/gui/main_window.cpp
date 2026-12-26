@@ -1,13 +1,19 @@
 #include "main_window.hpp"
 #include "new_request_dialog.hpp"
+#include "request_model.hpp"
+#include "day_chart.hpp"
 
 #include "dispatch/queue.hpp"
 #include "dispatch/registry.hpp"
 #include "dispatch/store.hpp"
+#include "dispatch/stats.hpp"
 
 #include <QColor>
 #include <QAction>
 #include <QDateTime>
+#include <QComboBox>
+#include <QDockWidget>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QLabel>
@@ -15,23 +21,23 @@
 #include <QMenuBar>
 #include <QStatusBar>
 #include <QStringList>
-#include <QTableWidget>
+#include <QTableView>
+#include <QToolBar>
 
 #include <algorithm>
 #include <sstream>
 #include <utility>
 
 MainWindow::MainWindow(QWidget* parent)
-    : QMainWindow(parent), table_(new QTableWidget(this)), summary_(new QLabel(this)) {
+    : QMainWindow(parent), table_(new QTableView(this)), summary_(new QLabel(this)),
+      shown_(new QLabel(this)), model_(new RequestModel(this)), filter_(new RequestFilter(this)),
+      chart_(new DayChart(this)) {
   setWindowTitle(QStringLiteral("Диспетчер"));
   resize(1150, 650);
 
   table_->setObjectName(QStringLiteral("requestsTable"));
-  table_->setColumnCount(7);
-  table_->setHorizontalHeaderLabels({QStringLiteral("№"), QStringLiteral("Создана"),
-                                     QStringLiteral("Срочность"), QStringLiteral("Вид работ"),
-                                     QStringLiteral("Состояние"), QStringLiteral("Адрес"),
-                                     QStringLiteral("Мастер")});
+  filter_->setSourceModel(model_);
+  table_->setModel(filter_);
   table_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   table_->setSelectionBehavior(QAbstractItemView::SelectRows);
   table_->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -43,6 +49,46 @@ MainWindow::MainWindow(QWidget* parent)
   summary_->setObjectName(QStringLiteral("summaryLabel"));
   summary_->setText(QStringLiteral("заявок: 0, открытых: 0, ошибок в файле: 0"));
   statusBar()->addPermanentWidget(summary_, 1);
+  shown_->setObjectName(QStringLiteral("shownLabel"));
+  statusBar()->addPermanentWidget(shown_);
+  auto* toolbar = addToolBar(QStringLiteral("Фильтры"));
+  auto* kind = new QComboBox(toolbar);
+  kind->setObjectName(QStringLiteral("kindFilter"));
+  kind->addItems({QStringLiteral("все виды"), QStringLiteral("сантехника"), QStringLiteral("электрика"),
+                  QStringLiteral("лифт"), QStringLiteral("отопление"), QStringLiteral("уборка"), QStringLiteral("прочее")});
+  toolbar->addWidget(kind);
+  auto* state = new QComboBox(toolbar);
+  state->setObjectName(QStringLiteral("stateFilter"));
+  state->addItems({QStringLiteral("все"), QStringLiteral("открытые"), QStringLiteral("новая"),
+                   QStringLiteral("назначена"), QStringLiteral("выполнена"),
+                   QStringLiteral("закрыта"), QStringLiteral("отменена")});
+  toolbar->addWidget(state);
+  auto update_shown = [this] { shown_->setText(QStringLiteral("показано: %1").arg(filter_->rowCount())); };
+  connect(kind, &QComboBox::currentIndexChanged, this, [this, kind](int index) {
+    filter_->set_kind(index == 0 ? QString() : kind->currentText());
+  });
+  connect(state, &QComboBox::currentIndexChanged, this, [this, state](int index) {
+    filter_->set_state(index == 0 ? QString() : state->currentText());
+  });
+  connect(filter_, &QAbstractItemModel::modelReset, this, update_shown);
+  connect(filter_, &QAbstractItemModel::rowsInserted, this, update_shown);
+  connect(filter_, &QAbstractItemModel::rowsRemoved, this, update_shown);
+  update_shown();
+
+  auto* dock = new QDockWidget(QStringLiteral("Заявки по дням"), this);
+  chart_->setObjectName(QStringLiteral("dayChart"));
+  dock->setWidget(chart_);
+  addDockWidget(Qt::BottomDockWidgetArea, dock);
+
+  auto* file_menu = menuBar()->addMenu(QStringLiteral("Файл"));
+  auto* open_action = file_menu->addAction(QStringLiteral("Открыть…"));
+  open_action->setObjectName(QStringLiteral("openAction"));
+  open_action->setShortcut(QKeySequence::Open);
+  connect(open_action, &QAction::triggered, this, [this] {
+    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("Открыть файл заявок"),
+                                                       {}, QStringLiteral("CSV (*.csv);;Все файлы (*)"));
+    if (!path.isEmpty()) open_file(path);
+  });
 
   auto* requests_menu = menuBar()->addMenu(QStringLiteral("Заявки"));
   auto* action = requests_menu->addAction(QStringLiteral("Новая заявка"));
@@ -62,7 +108,8 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 bool MainWindow::open_file(const QString& path) {
-  table_->setRowCount(0);
+  model_->set_registry(dispatch::Registry{});
+  chart_->set_days({});
   path_.clear();
   registry_ = {};
   file_errors_ = 0;
@@ -95,6 +142,7 @@ bool MainWindow::add_request(const dispatch::Request& draft, const QString& now)
     auto updated = registry_;
     updated.add(draft, now.toStdString());
     updated.save(path_.toStdString());
+    model_->set_registry(dispatch::Registry{});
     registry_ = std::move(updated);
     refresh_table();
     return true;
@@ -107,30 +155,11 @@ bool MainWindow::add_request(const dispatch::Request& draft, const QString& now)
 }
 
 void MainWindow::refresh_table() {
-  const auto requests = dispatch::display_order(registry_);
+  const auto& requests = registry_.all();
   const auto open_count = std::count_if(requests.begin(), requests.end(), dispatch::is_open);
-  table_->setRowCount(static_cast<int>(requests.size()));
-
-  int row = 0;
-  for (const dispatch::Request& request : requests) {
-    const QString master = QString::fromStdString(request.master);
-    const QStringList values = {
-        QString::number(request.id), QString::fromStdString(request.created),
-        QString::fromStdString(request.priority), QString::fromStdString(request.kind),
-        QString::fromStdString(request.state),
-        QString::fromStdString(request.house) + QStringLiteral(", кв. ") + QString::number(request.flat),
-        master.trimmed().isEmpty() ? QStringLiteral("—") : master};
-    const bool emergency = dispatch::is_open_emergency(request);
-    for (int column = 0; column < values.size(); ++column) {
-      auto* item = new QTableWidgetItem(values[column]);
-      if (emergency) {
-        item->setBackground(QColor(255, 220, 220));
-        item->setForeground(QColor(30, 30, 30));
-      }
-      table_->setItem(row, column, item);
-    }
-    ++row;
-  }
+  model_->set_registry(registry_);
+  chart_->set_days(dispatch::per_day(registry_));
+  shown_->setText(QStringLiteral("показано: %1").arg(filter_->rowCount()));
 
   summary_->setText(QStringLiteral("заявок: %1, открытых: %2, ошибок в файле: %3")
                         .arg(static_cast<qulonglong>(requests.size()))
